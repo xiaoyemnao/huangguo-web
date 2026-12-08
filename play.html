@@ -258,14 +258,25 @@ async function init(){
     const x=(await api('/detail/'+encodeURIComponent(id))).list?.[0];
     if(!x)throw Error('详情为空');
     DATA.list=x;
-    DATA.episodes=x.episodes||[];
+    // 详情响应经过 fromItem() 归一化后可能没有 episodes 数组，
+    // 此时根据接口提供的集数信息补出可选集，避免下一集按钮永久禁用。
+    const rawEpisodes=Array.isArray(x.episodes)?x.episodes:[];
+    const remarkMatch=String(x.vod_remarks||'').match(/(?:更新至|全)(\d+)集/);
+    const episodeCount=Number(
+      x.episode_count||x.total_episodes||x.vod_episode_count||
+      (remarkMatch&&remarkMatch[1])||1
+    );
+    DATA.episodes=rawEpisodes.length?rawEpisodes:Array.from(
+      {length:Math.max(episodeCount,1)},
+      (_,i)=>({ep:String(i+1),title:'第'+(i+1)+'集'})
+    );
     document.title=x.vod_name+' · 第'+ep+'集 · 黄果解析';
     $('#title').textContent=x.vod_name;
     $('#player-title').textContent=x.vod_name+' · 第'+ep+'集';
     $('#desc').textContent=x.vod_desc||'暂无简介';
     $('#tags').innerHTML=(x.vod_tags||[]).map(t=>`<span>${esc(t)}</span>`).join('');
     $('#poster').innerHTML=x.vod_pic?imgTag(x.vod_pic,x.vod_name):'<span>黄果</span>';
-    const meta=[['类型',(x.vod_tags||[]).join(' / ')],['集数',x.vod_episode_count?x.vod_episode_count+' 集':'-'],['状态',x.vod_finished?'已完结':'连载中'],['评分',x.vod_score?x.vod_score+' 分':'-'],['年份',x.vod_year||'-'],['作者',x.vod_author||'-'],['热度',x.vod_hot?Number(x.vod_hot).toLocaleString():'-'],['更新',x.vod_created||'-']];
+    const meta=[['类型',(x.vod_tags||[]).join(' / ')],['集数',DATA.episodes.length+' 集'],['状态',x.vod_finished?'已完结':'连载中'],['评分',x.vod_score?x.vod_score+' 分':'-'],['年份',x.vod_year||'-'],['作者',x.vod_author||'-'],['热度',x.vod_hot?Number(x.vod_hot).toLocaleString():'-'],['更新',x.vod_created||'-']];
     $('#meta-list').innerHTML=meta.map(m=>`<div><span>${esc(m[0])}</span><b>${esc(m[1])}</b></div>`).join('');
     $('#ep-count').textContent=DATA.episodes.length+' 集';
     $('#episodes').innerHTML=DATA.episodes.map(e=>`<button data-ep="${esc(e.ep)}" class="${String(e.ep)===String(ep)?'active':''}">${esc(e.title||('第'+e.ep+'集'))}</button>`).join('');
